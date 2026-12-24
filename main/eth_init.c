@@ -16,6 +16,7 @@
 #include "esp_log.h"
 #include "esp_check.h"
 #include "esp_eth.h"
+#include "esp_eth_phy_ip101.h"
 #include "esp_netif.h"
 #include "esp_event.h"
 #include "driver/gpio.h"
