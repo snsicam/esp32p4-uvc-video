@@ -20,6 +20,12 @@
                         ]
                     }
                 }
+            ],
+            "demosaic": [
+                {
+                    "gain": 1,
+                    "gradient_ratio": 1.0
+                }
             ]
         },
         "aen": {
@@ -135,29 +141,14 @@
                         ]
                     }
                 ]
-            },
-            "blc": {
-                "model": 0,
-                "stretch": true,
-                "blc_table": [
-                    {
-                        "gain": 1,
-                        "blc_param": {
-                            "blc_top_left": 16,
-                            "blc_top_right": 16,
-                            "blc_bottom_left": 16,
-                            "blc_bottom_right": 16
-                        }
-                    }
-                ]
             }
         },
         "af": {
             "model": 0,
             "windows": [
                 {
-                    "left": 680,
-                    "top": 300,
+                    "left": 445,
+                    "top": 275,
                     "width": 390,
                     "height": 410
                 }
@@ -171,29 +162,6 @@
             "l2_scan_points_num": 10,
             "max_pos": 500,
             "max_change_time": 2000000
-        },
-        "awb": {
-            "model": 0,
-            "min_counted": 1000,
-            "min_red_gain_step": 0.02,
-            "min_blue_gain_step": 0.02,
-            "range": {
-                "green": {
-                    "max": 250,
-                    "min": 32
-                },
-                "rg": {
-                    "max": 1.1,
-                    "min": 0.35
-                },
-                "bg": {
-                    "max": 1.1,
-                    "min": 0.3
-                }
-            },
-            "green_luma_env": "ae.luma.avg",
-            "green_luma_init": 128,
-            "green_luma_step_ratio": 0.2
         }
     }
 }

@@ -46,7 +46,7 @@ static const char *TAG = "rtsp";
 #define RTSP_TASK_PRIO          10
 #define RTSP_MAX_CLIENTS        4
 
-/* Max H.264 frame size for RTSP copy buffer (256KB covers 1080p IDR frames) */
+/* Max H.264 frame size for RTSP copy buffer (256KB covers 1280x960 IDR frames) */
 #define RTSP_FRAME_BUF_SIZE (256 * 1024)
 
 /* RTSP session state */
@@ -422,7 +422,7 @@ static void self_capture_loop(void)
     }
 
     s_self_capture_active = true;
-    ESP_LOGI(TAG, "Self-capture: 1080p H.264 streaming to %d client(s)",
+    ESP_LOGI(TAG, "Self-capture: 1280x960 H.264 streaming to %d client(s)",
              s_playing_clients);
 
     while (rtsp_any_playing() && !s_uvc_streaming) {

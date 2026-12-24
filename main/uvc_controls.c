@@ -160,11 +160,11 @@ void uvc_pu_control_set_cb(uint8_t cs, int16_t value)
             .enable = (value > 0),
             .h_thresh = (uint8_t)value,
             .l_thresh = (uint8_t)(value / 4),
-            .h_coeff = 1.5f,
-            .m_coeff = 0.5f,
+            .h_coeff = 0.2f,
+            .m_coeff = 0.3f,
             .matrix = {
                 { 1, 2, 1 },
-                { 2, 4, 2 },
+                { 2, 2, 2 },
                 { 1, 2, 1 },
             },
         };

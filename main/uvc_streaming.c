@@ -19,7 +19,7 @@
 
 static const char *TAG = "uvc_stream";
 
-/* Largest uncompressed frame: UYVY 1920x1080 = 2 bytes/pixel = 4,147,200 bytes */
+/* Largest uncompressed frame: UYVY 1280x960 = 2 bytes/pixel = 2,457,600 bytes */
 #define UVC_MAX_FRAME_BUFFER_SIZE  (CAMERA_CAPTURE_WIDTH * CAMERA_CAPTURE_HEIGHT * 2)
 
 /* ---- Software center-crop functions ------------------------------------ */

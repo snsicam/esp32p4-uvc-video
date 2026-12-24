@@ -6,12 +6,12 @@
  * Multi-format, multi-resolution frame configuration for UVC webcam.
  * Defines per-format frame tables used by both descriptors and runtime.
  *
- * The OV5647 sensor captures at 1920x1080 RAW10 30fps (compile-time Kconfig).
- * The CSI V4L2 driver does NOT support runtime resolution changes.
- * Smaller resolutions are achieved via software center-crop from 1920x1080.
+ * The OV5647 sensor captures at 1280x960 RAW10 binning 45fps (compile-time
+ * Kconfig). The CSI V4L2 driver does NOT support runtime resolution changes.
+ * Smaller resolutions are achieved via software center-crop from 1280x960.
  *
- * Current sensor config: 1920x1080 RAW10 30fps
- * (CONFIG_CAMERA_OV5647_MIPI_RAW10_1920X1080_30FPS)
+ * Current sensor config: 1280x960 RAW10 binning 45fps
+ * (CONFIG_CAMERA_OV5647_MIPI_RAW10_1280X960_BINNING_45FPS)
  */
 
 #pragma once
@@ -20,8 +20,8 @@
 #include <stddef.h>
 
 /* Native camera capture resolution (fixed by sensor Kconfig) */
-#define CAMERA_CAPTURE_WIDTH   1920
-#define CAMERA_CAPTURE_HEIGHT  1080
+#define CAMERA_CAPTURE_WIDTH   1280
+#define CAMERA_CAPTURE_HEIGHT  960
 
 typedef struct {
     uint16_t width;
@@ -45,18 +45,18 @@ static const uvc_frame_info_t uvc_uyvy_frames[UYVY_FRAME_COUNT] = {
  * Compressed — bandwidth is not a concern at any resolution. */
 #define MJPEG_FRAME_COUNT  3
 static const uvc_frame_info_t uvc_mjpeg_frames[MJPEG_FRAME_COUNT] = {
-    { 1920, 1080, 30 },
-    { 1280,  720, 30 },
-    {  640,  480, 30 },
+    { 1280,  960, 45 },
+    { 1280,  720, 45 },
+    {  640,  480, 45 },
 };
 
 /* Format 3: H.264 (Frame-Based) - bFormatIndex=3
  * Compressed — bandwidth is not a concern at any resolution. */
 #define H264_FRAME_COUNT   3
 static const uvc_frame_info_t uvc_h264_frames[H264_FRAME_COUNT] = {
-    { 1920, 1080, 30 },
-    { 1280,  720, 30 },
-    {  640,  480, 30 },
+    { 1280,  960, 45 },
+    { 1280,  720, 45 },
+    {  640,  480, 45 },
 };
 
 #define UVC_NUM_FORMATS  3

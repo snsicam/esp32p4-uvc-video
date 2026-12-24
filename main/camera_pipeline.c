@@ -21,11 +21,14 @@
 #include "driver/i2c_master.h"
 
 #define OV5647_SCCB_ADDR          0x36
+#define OV5647_REG_ISP_CTRL01     0x5001
+#define OV5647_REG_ISP_CTRL02     0x5002
 #define OV5647_REG_AGC_CEILING_H  0x3a18
 #define OV5647_REG_AGC_CEILING_L  0x3a19
-/* Q6.4 gain format: 0x0080 = 8x. The raw10 1080p init table sets 0x03ff (~64x),
- * which makes the sensor's internal AGC crank gain in indoor light and produces
- * heavy noise. Lower this value for less noise (darker max brightness). */
+/* Q6.4 gain format: 0x0080 = 8x. The RAW10 OV5647 init tables (1920x1080 and
+ * 1280x960 binning) set 0x03ff (~64x), which makes the sensor's internal AGC
+ * crank gain in indoor light and produces heavy noise. Lower this value for
+ * less noise (darker max brightness). */
 #define OV5647_AGC_CEILING        0x00c0
 #include "esp_video_device.h"
 #include "board_olimex_p4.h"
@@ -481,8 +484,25 @@ esp_err_t camera_start(camera_ctx_t *ctx, uint32_t width, uint32_t height, uint3
 
     ESP_LOGI(TAG, "Camera streaming started (%lu buffers)", (unsigned long)CAM_BUFFER_COUNT);
 
+    /*
+     * Keep the OV5647 internal AWB enabled (0x5001 bit0 = awb_en,
+     * 0x5002 bit0 = awb_gain_en, both reset to 1). The ISP WBG/AWB path
+     * requires ESP32-P4 rev v3.0+; on older silicon it returns
+     * ESP_ERR_NOT_SUPPORTED, so disabling the sensor AWB leaves the image
+     * with no white balance at all and produces a strong green cast.
+     */
+    esp_err_t ret = ov5647_write_reg(OV5647_REG_ISP_CTRL02, 0x41);
+    if (ret == ESP_OK) {
+        ret = ov5647_write_reg(OV5647_REG_ISP_CTRL01, 0x01);
+    }
+    if (ret == ESP_OK) {
+        ESP_LOGI(TAG, "OV5647 internal AWB enabled");
+    } else {
+        ESP_LOGW(TAG, "OV5647 AWB enable write failed: %s", esp_err_to_name(ret));
+    }
+
     /* Override the sensor init table's AGC ceiling to reduce low-light noise */
-    esp_err_t ret = ov5647_write_reg(OV5647_REG_AGC_CEILING_H, (OV5647_AGC_CEILING >> 8) & 0xFF);
+    ret = ov5647_write_reg(OV5647_REG_AGC_CEILING_H, (OV5647_AGC_CEILING >> 8) & 0xFF);
     if (ret == ESP_OK) {
         ret = ov5647_write_reg(OV5647_REG_AGC_CEILING_L, OV5647_AGC_CEILING & 0xFF);
     }
