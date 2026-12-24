@@ -15,6 +15,9 @@
 #include "rtp_sender.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include <errno.h>
 #include <string.h>
 
 static const char *TAG = "rtp";
@@ -23,8 +26,39 @@ static const char *TAG = "rtp";
 #define RTP_MTU             1400
 #define RTP_HEADER_SIZE     12
 
+/* On sendto() failure (e.g. EMAC TX descriptors momentarily full during a
+ * frame burst), back off briefly and retry rather than dropping the packet
+ * and leaving a sequence gap at the receiver. */
+#define RTP_SEND_RETRIES        20
+#define RTP_SEND_RETRY_DELAY_MS 1
+
 /* 90kHz clock ticks per frame at 30fps */
 #define TICKS_PER_FRAME_30FPS  3000
+
+/*
+ * Send one RTP datagram, retrying on transient sendto() errors.
+ * Returns sent length on success, -1 if all retries failed.
+ */
+static int rtp_send_datagram(rtp_session_t *s, const uint8_t *pkt, size_t len)
+{
+    int ret = -1;
+
+    for (int attempt = 0; attempt < RTP_SEND_RETRIES; attempt++) {
+        ret = sendto(s->sock_fd, pkt, len, 0,
+                     (struct sockaddr *)&s->dest, sizeof(s->dest));
+        if (ret == (int)len) {
+            return ret;
+        }
+        if (ret >= 0) {
+            ESP_LOGW(TAG, "sendto short write: %d/%u", ret, (unsigned)len);
+        }
+        vTaskDelay(pdMS_TO_TICKS(RTP_SEND_RETRY_DELAY_MS));
+    }
+
+    ESP_LOGW(TAG, "sendto failed after %d retries: errno %d (len=%u)",
+             RTP_SEND_RETRIES, errno, (unsigned)len);
+    return -1;
+}
 
 /*
  * Build an RTP header (12 bytes) into buf.
@@ -101,17 +135,12 @@ static esp_err_t send_single_nal(rtp_session_t *s, const uint8_t *nal,
 {
     uint8_t pkt[RTP_HEADER_SIZE + RTP_MTU];
     rtp_build_header(pkt, s, last_nal);
-    s->seq++;
 
     memcpy(pkt + RTP_HEADER_SIZE, nal, nal_len);
 
-    int ret = sendto(s->sock_fd, pkt, RTP_HEADER_SIZE + nal_len, 0,
-                     (struct sockaddr *)&s->dest, sizeof(s->dest));
-    if (ret < 0) {
-        ESP_LOGD(TAG, "sendto failed: errno %d", errno);
-        return ESP_FAIL;
-    }
-    return ESP_OK;
+    bool ok = (rtp_send_datagram(s, pkt, RTP_HEADER_SIZE + nal_len) >= 0);
+    s->seq++;
+    return ok ? ESP_OK : ESP_FAIL;
 }
 
 /*
@@ -142,7 +171,6 @@ static esp_err_t send_fua_nal(rtp_session_t *s, const uint8_t *nal,
 
         /* Marker bit set on last fragment of last NAL in frame */
         rtp_build_header(pkt, s, last_nal && last_frag);
-        s->seq++;
 
         /* FU Indicator */
         pkt[RTP_HEADER_SIZE] = fu_indicator;
@@ -155,10 +183,9 @@ static esp_err_t send_fua_nal(rtp_session_t *s, const uint8_t *nal,
 
         memcpy(pkt + RTP_HEADER_SIZE + 2, payload, frag_len);
 
-        int ret = sendto(s->sock_fd, pkt, RTP_HEADER_SIZE + 2 + frag_len, 0,
-                         (struct sockaddr *)&s->dest, sizeof(s->dest));
-        if (ret < 0) {
-            ESP_LOGD(TAG, "FU-A sendto failed: errno %d", errno);
+        bool ok = (rtp_send_datagram(s, pkt, RTP_HEADER_SIZE + 2 + frag_len) >= 0);
+        s->seq++;
+        if (!ok) {
             return ESP_FAIL;
         }
 
@@ -183,7 +210,20 @@ esp_err_t rtp_session_init(rtp_session_t *session)
         return ESP_FAIL;
     }
 
-    /* Set send buffer and make non-blocking to avoid stalling the pipeline */
+    /* Bind to an ephemeral port so SETUP can advertise a valid server_port */
+    struct sockaddr_in local = {
+        .sin_family = AF_INET,
+        .sin_addr.s_addr = htonl(INADDR_ANY),
+        .sin_port = 0,
+    };
+    if (bind(session->sock_fd, (struct sockaddr *)&local, sizeof(local)) < 0) {
+        ESP_LOGE(TAG, "UDP bind failed: errno %d", errno);
+        close(session->sock_fd);
+        session->sock_fd = -1;
+        return ESP_FAIL;
+    }
+
+    /* Set send buffer; sendto() retries handle transient TX ring pressure */
     int sndbuf = 65536;
     setsockopt(session->sock_fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf));
 

@@ -18,6 +18,15 @@
 #include "esp_ldo_regulator.h"
 #include "esp_cam_sensor_xclk.h"
 #include "esp_video_init.h"
+#include "driver/i2c_master.h"
+
+#define OV5647_SCCB_ADDR          0x36
+#define OV5647_REG_AGC_CEILING_H  0x3a18
+#define OV5647_REG_AGC_CEILING_L  0x3a19
+/* Q6.4 gain format: 0x0080 = 8x. The raw10 1080p init table sets 0x03ff (~64x),
+ * which makes the sensor's internal AGC crank gain in indoor light and produces
+ * heavy noise. Lower this value for less noise (darker max brightness). */
+#define OV5647_AGC_CEILING        0x00c0
 #include "esp_video_device.h"
 #include "board_olimex_p4.h"
 #include "camera_pipeline.h"
@@ -26,6 +35,14 @@ static const char *TAG = "cam_pipe";
 
 static esp_ldo_channel_handle_t s_ldo_handle;
 static int s_isp_fd = -1;  /* Cached ISP device fd for persistent control settings */
+static i2c_master_bus_handle_t s_sccb_bus;
+static i2c_master_dev_handle_t s_sensor_dev;
+
+static esp_err_t ov5647_write_reg(uint16_t reg, uint8_t val)
+{
+    uint8_t buf[3] = { (uint8_t)(reg >> 8), (uint8_t)(reg & 0xFF), val };
+    return i2c_master_transmit(s_sensor_dev, buf, sizeof(buf), 100);
+}
 
 esp_err_t camera_init(void)
 {
@@ -65,23 +82,43 @@ esp_err_t camera_init(void)
     vTaskDelay(pdMS_TO_TICKS(20));
 
     /*
+     * Step 2.5: Create the I2C master bus ourselves so the application also
+     * holds a handle to the sensor for raw register writes (e.g. AGC ceiling).
+     * esp_video_init() below reuses this bus (init_sccb = false).
+     */
+    i2c_master_bus_config_t i2c_bus_cfg = {
+        .i2c_port = BOARD_I2C_PORT,
+        .sda_io_num = BOARD_I2C_SDA_PIN,
+        .scl_io_num = BOARD_I2C_SCL_PIN,
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt = 7,
+        .flags.enable_internal_pullup = true,
+    };
+    ESP_RETURN_ON_ERROR(i2c_new_master_bus(&i2c_bus_cfg, &s_sccb_bus), TAG, "I2C bus init failed");
+
+    i2c_device_config_t sensor_dev_cfg = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = OV5647_SCCB_ADDR,
+        .scl_speed_hz = BOARD_I2C_FREQ,
+    };
+    ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(s_sccb_bus, &sensor_dev_cfg, &s_sensor_dev),
+                        TAG, "Sensor I2C device add failed");
+
+    /*
      * Step 3: Initialize video subsystem (I2C/SCCB, sensor detect, ISP, codecs).
      * LDO is already on, so we tell esp_video not to init it again.
      */
     static esp_video_init_csi_config_t csi_config = {
         .sccb_config = {
-            .init_sccb = true,
-            .i2c_config = {
-                .port    = BOARD_I2C_PORT,
-                .scl_pin = BOARD_I2C_SCL_PIN,
-                .sda_pin = BOARD_I2C_SDA_PIN,
-            },
+            .init_sccb = false,
+            .i2c_handle = NULL,   /* assigned to s_sccb_bus before esp_video_init() */
             .freq = BOARD_I2C_FREQ,
         },
         .reset_pin     = BOARD_CAM_RESET_PIN,
         .pwdn_pin      = BOARD_CAM_PWDN_PIN,
         .dont_init_ldo = BOARD_CSI_DONT_INIT_LDO,
     };
+    csi_config.sccb_config.i2c_handle = s_sccb_bus;
 
     static const esp_video_init_config_t video_config = {
         .csi = &csi_config,
@@ -382,11 +419,8 @@ void camera_apply_isp_profile(int profile_idx)
     }
 
     /*
-     * BLC (Black Level Correction): OV5647 calibrated at 1024 (10-bit).
-     * Not available in ESP-IDF v5.5.1 — the esp_isp_blc_*() functions
-     * don't exist yet.  The esp-video-components BLC wrapper compiles
-     * but returns ESP_ERR_NOT_SUPPORTED (0x106) at runtime.
-     * TODO: Enable when IDF adds BLC driver support.
+     * BLC (Black Level Correction) is handled by IPA (see main/ov5647_ipa.json,
+     * "acc.blc") and applied by the ISP pipeline controller.
      */
 }
 
@@ -447,8 +481,24 @@ esp_err_t camera_start(camera_ctx_t *ctx, uint32_t width, uint32_t height, uint3
 
     ESP_LOGI(TAG, "Camera streaming started (%lu buffers)", (unsigned long)CAM_BUFFER_COUNT);
 
-    /* Apply ISP color correction after streaming is active */
-    camera_apply_isp_profile(ISP_DEFAULT_PROFILE);
+    /* Override the sensor init table's AGC ceiling to reduce low-light noise */
+    esp_err_t ret = ov5647_write_reg(OV5647_REG_AGC_CEILING_H, (OV5647_AGC_CEILING >> 8) & 0xFF);
+    if (ret == ESP_OK) {
+        ret = ov5647_write_reg(OV5647_REG_AGC_CEILING_L, OV5647_AGC_CEILING & 0xFF);
+    }
+    if (ret == ESP_OK) {
+        ESP_LOGI(TAG, "OV5647 AGC ceiling set to 0x%04x (%.1fx)",
+                 OV5647_AGC_CEILING, OV5647_AGC_CEILING / 16.0f);
+    } else {
+        ESP_LOGW(TAG, "OV5647 AGC ceiling write failed: %s", esp_err_to_name(ret));
+    }
+
+    /*
+     * ISP color pipeline (AWB, AGC, ACC/CCM, AEN gamma/sharpen, ADN BF, BLC)
+     * is driven automatically by IPA once streaming starts. Do not apply a
+     * fixed profile here, otherwise white balance would be locked to a single
+     * color temperature. Manual profiles remain available via UVC controls.
+     */
 
     return ESP_OK;
 }

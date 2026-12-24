@@ -153,9 +153,22 @@ static void handle_options(int fd, int cseq)
     snprintf(resp, sizeof(resp),
              "RTSP/1.0 200 OK\r\n"
              "CSeq: %d\r\n"
-             "Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN\r\n"
+             "Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN, GET_PARAMETER, SET_PARAMETER\r\n"
              "\r\n",
              cseq);
+    send_response(fd, resp);
+}
+
+/* VLC and live555 use GET_PARAMETER / SET_PARAMETER as session keepalive */
+static void handle_keepalive(int fd, int cseq)
+{
+    char resp[256];
+    snprintf(resp, sizeof(resp),
+             "RTSP/1.0 200 OK\r\n"
+             "CSeq: %d\r\n"
+             "Session: %08lx\r\n"
+             "\r\n",
+             cseq, (unsigned long)s_rtsp.session_id);
     send_response(fd, resp);
 }
 
@@ -171,11 +184,11 @@ static void handle_describe(int fd, int cseq)
         "s=ESP32-P4 Camera\r\n"
         "t=0 0\r\n"
         "m=video 0 RTP/AVP 96\r\n"
-        "c=IN IP4 0.0.0.0\r\n"
+        "c=IN IP4 %s\r\n"
         "a=rtpmap:96 H264/90000\r\n"
         "a=fmtp:96 packetization-mode=1\r\n"
         "a=control:track1\r\n",
-        local_ip);
+        local_ip, local_ip);
 
     char resp[1024];
     snprintf(resp, sizeof(resp),
@@ -463,6 +476,9 @@ static void handle_client(int client_fd, struct sockaddr_in *client_addr)
             handle_setup(client_fd, cseq, buf, client_addr);
         } else if (strncmp(buf, "PLAY", 4) == 0) {
             handle_play(client_fd, cseq);
+        } else if (strncmp(buf, "GET_PARAMETER", 13) == 0 ||
+                   strncmp(buf, "SET_PARAMETER", 13) == 0) {
+            handle_keepalive(client_fd, cseq);
         } else if (strncmp(buf, "TEARDOWN", 8) == 0) {
             handle_teardown(client_fd, cseq);
             break;

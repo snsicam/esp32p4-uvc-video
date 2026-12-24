@@ -16,6 +16,7 @@ idf_component_register(
         esp_hw_support
         esp_cam_sensor
         esp_video
+        esp_driver_i2c
         espressif__tinyusb
         usb_device_uvc
         esp_eth
