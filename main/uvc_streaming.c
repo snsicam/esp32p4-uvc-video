@@ -12,13 +12,15 @@
 #include "esp_cache.h"
 #include "linux/videodev2.h"
 #include <sys/ioctl.h>
-#include "usb_device_uvc.h"
 #include "uvc_streaming.h"
+#if CONFIG_UVC_ENABLE
 #include "uvc_frame_config.h"
+#endif
 #include "rtsp_server.h"
 
 static const char *TAG = "uvc_stream";
 
+#if CONFIG_UVC_ENABLE
 /* Largest uncompressed frame: UYVY 1280x960 = 2 bytes/pixel = 2,457,600 bytes */
 #define UVC_MAX_FRAME_BUFFER_SIZE  (CAMERA_CAPTURE_WIDTH * CAMERA_CAPTURE_HEIGHT * 2)
 
@@ -382,6 +384,7 @@ static void on_fb_return(uvc_fb_t *fb, void *cb_ctx)
     }
     /* UYVY raw with crop: camera buffer was already re-queued in on_fb_get */
 }
+#endif /* CONFIG_UVC_ENABLE */
 
 /* ---- Initialization ---------------------------------------------------- */
 
@@ -389,14 +392,22 @@ esp_err_t uvc_stream_init(uvc_stream_ctx_t *ctx)
 {
     memset(ctx, 0, sizeof(*ctx));
 
-    /* Open camera */
+    /* Open camera (used by both UVC and RTSP self-capture) */
     ESP_RETURN_ON_ERROR(camera_open(&ctx->camera), TAG, "Camera open failed");
 
-    /* Open both encoders (they stay idle until a stream starts) */
-    ESP_RETURN_ON_ERROR(encoder_open(&ctx->jpeg_enc, ENCODER_TYPE_JPEG),
-                        TAG, "JPEG encoder open failed");
+    /* Open the H.264 encoder (shared by UVC and RTSP self-capture) */
     ESP_RETURN_ON_ERROR(encoder_open(&ctx->h264_enc, ENCODER_TYPE_H264),
                         TAG, "H.264 encoder open failed");
+
+    return ESP_OK;
+}
+
+#if CONFIG_UVC_ENABLE
+esp_err_t uvc_stream_init_device(uvc_stream_ctx_t *ctx)
+{
+    /* JPEG encoder is only needed for UVC MJPEG */
+    ESP_RETURN_ON_ERROR(encoder_open(&ctx->jpeg_enc, ENCODER_TYPE_JPEG),
+                        TAG, "JPEG encoder open failed");
 
     /* Configure UVC device with our callbacks */
     uvc_device_config_t uvc_config = {
@@ -409,7 +420,7 @@ esp_err_t uvc_stream_init(uvc_stream_ctx_t *ctx)
 
     /*
      * UVC transfer buffer — must hold the largest possible frame.
-     * UYVY 800x800 = 1,280,000 bytes. Compressed frames are always smaller.
+     * 1280x960 UYVY = 2,457,600 bytes. Compressed frames are always smaller.
      */
     uvc_config.uvc_buffer_size = UVC_MAX_FRAME_BUFFER_SIZE;
     /* 64-byte alignment for L1 cache-line coherency with DWC2 DMA */
@@ -425,6 +436,6 @@ esp_err_t uvc_stream_init(uvc_stream_ctx_t *ctx)
     ESP_LOGI(TAG, "  Formats: UYVY (%d frames), MJPEG (%d frames), H.264 (%d frames)",
              UYVY_FRAME_COUNT, MJPEG_FRAME_COUNT, H264_FRAME_COUNT);
     ESP_LOGI(TAG, "  UVC buffer: %d bytes", UVC_MAX_FRAME_BUFFER_SIZE);
-
     return ESP_OK;
 }
+#endif /* CONFIG_UVC_ENABLE */

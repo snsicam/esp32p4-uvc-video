@@ -1,17 +1,25 @@
+set(srcs
+    "app_main.c"
+    "camera_pipeline.c"
+    "encoder_manager.c"
+    "uvc_streaming.c"
+    "perf_monitor.c"
+    "wifi_init.c"
+    "rtsp_server.c"
+    "rtp_sender.c"
+)
+
+if(CONFIG_UVC_ENABLE)
+    list(APPEND srcs "uvc_controls.c")
+endif()
+
+if(CONFIG_ETH_ENABLE)
+    list(APPEND srcs "eth_init.c")
+endif()
+
 idf_component_register(
-    SRCS
-        "app_main.c"
-        "camera_pipeline.c"
-        "encoder_manager.c"
-        "uvc_streaming.c"
-        "uvc_controls.c"
-        "perf_monitor.c"
-        "eth_init.c"
-        "wifi_init.c"
-        "rtsp_server.c"
-        "rtp_sender.c"
-    INCLUDE_DIRS
-        "."
+    SRCS ${srcs}
+    INCLUDE_DIRS "."
     PRIV_REQUIRES
         esp_timer
         esp_hw_support

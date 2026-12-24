@@ -16,20 +16,40 @@
 #include "esp_log.h"
 #include "sdkconfig.h"
 #include "camera_pipeline.h"
+#if CONFIG_UVC_ENABLE
 #include "uvc_controls.h"
+#endif
 #include "uvc_streaming.h"
 #include "perf_monitor.h"
+#if CONFIG_ETH_ENABLE
 #include "eth_init.h"
+#endif
 #include "wifi_init.h"
 #include "rtsp_server.h"
 
 static const char *TAG = "app_main";
+
+#if CONFIG_UVC_ENABLE
+#define APP_UVC_ENABLED  1
+#else
+#define APP_UVC_ENABLED  0
+#endif
+#if CONFIG_ETH_ENABLE
+#define APP_ETH_ENABLED  1
+#else
+#define APP_ETH_ENABLED  0
+#endif
 
 void app_main(void)
 {
     ESP_LOGI(TAG, "=== ESP32-P4 UVC 1.5 Webcam ===");
     ESP_LOGI(TAG, "Sensor: OV5647 (MIPI CSI 2-lane)");
     ESP_LOGI(TAG, "Board:  Olimex ESP32-P4-DevKit");
+
+    if (!APP_UVC_ENABLED && !APP_ETH_ENABLED && CONFIG_WIFI_SSID[0] == '\0') {
+        ESP_LOGI(TAG, "UVC, Ethernet and WiFi disabled - no output enabled");
+        return;
+    }
 
     /* Phase 1: Initialize camera + ISP + sensor via esp_video.
      * Note: esp_video_init() is not idempotent (registers ISP device),
@@ -41,18 +61,24 @@ void app_main(void)
         return;
     }
 
-    /* Phase 2: Initialize the full UVC streaming pipeline */
+    /* Phase 2: Initialize the shared video streaming pipeline
+     * (camera + H.264 encoder, used by both UVC and RTSP self-capture). */
     static uvc_stream_ctx_t stream_ctx;
     ret = uvc_stream_init(&stream_ctx);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "UVC stream init failed: %s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "Stream pipeline init failed: %s", esp_err_to_name(ret));
         return;
     }
 
-    /* Phase 3: Initialize PU control bridge (cached ISP fd) */
-    uvc_ctrl_init();
+#if CONFIG_UVC_ENABLE
+    /* Phase 3: Initialize USB UVC device, PU control bridge and defaults */
+    ret = uvc_stream_init_device(&stream_ctx);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "UVC device init failed: %s", esp_err_to_name(ret));
+        return;
+    }
 
-    /* Phase 4: Apply default encoder parameters from Kconfig */
+    uvc_ctrl_init();
     uvc_ctrl_set_jpeg_quality(stream_ctx.jpeg_enc.m2m_fd,
                               CONFIG_UVC_JPEG_QUALITY);
     uvc_ctrl_set_h264_params(stream_ctx.h264_enc.m2m_fd,
@@ -60,15 +86,22 @@ void app_main(void)
                              CONFIG_UVC_H264_I_PERIOD,
                              CONFIG_UVC_H264_MIN_QP,
                              CONFIG_UVC_H264_MAX_QP);
+#else
+    ESP_LOGI(TAG, "USB UVC disabled (CONFIG_UVC_ENABLE=0)");
+#endif
 
-    /* Phase 5: Initialize network interfaces (Ethernet + WiFi over ESP32-C5) */
+    /* Phase 4: Initialize network interfaces (Ethernet + WiFi over ESP32-C5) */
     bool net_ok = false;
+#if CONFIG_ETH_ENABLE
     ret = eth_init();
     if (ret != ESP_OK) {
         ESP_LOGW(TAG, "Ethernet init failed: %s", esp_err_to_name(ret));
     } else {
         net_ok = true;
     }
+#else
+    ESP_LOGI(TAG, "Ethernet disabled (CONFIG_ETH_ENABLE=0)");
+#endif
 
     if (CONFIG_WIFI_SSID[0] == '\0') {
         ESP_LOGI(TAG, "WiFi disabled (CONFIG_WIFI_SSID is empty)");
@@ -81,7 +114,7 @@ void app_main(void)
         }
     }
 
-    /* Phase 6: Start RTSP server (binds INADDR_ANY:554, reachable via ETH or WiFi) */
+    /* Phase 5: Start RTSP server (binds INADDR_ANY:554, reachable via ETH or WiFi) */
     if (net_ok) {
         ret = rtsp_server_start(&stream_ctx);
         if (ret != ESP_OK) {
@@ -89,9 +122,15 @@ void app_main(void)
         }
     }
 
-    /* Phase 7: Start performance monitor (CPU, memory, streaming stats) */
+    /* Phase 6: Start performance monitor (CPU, memory, streaming stats) */
     perf_monitor_start(&stream_ctx);
 
+#if CONFIG_UVC_ENABLE
     ESP_LOGI(TAG, "UVC device ready - connect USB to host");
-    ESP_LOGI(TAG, "RTSP stream: rtsp://<device-ip>:554/stream");
+#endif
+    if (net_ok) {
+        ESP_LOGI(TAG, "RTSP stream: rtsp://<device-ip>:%d/stream", CONFIG_ETH_RTSP_PORT);
+    } else {
+        ESP_LOGI(TAG, "No network interface enabled (RTSP disabled)");
+    }
 }

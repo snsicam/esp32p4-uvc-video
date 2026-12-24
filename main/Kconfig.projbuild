@@ -1,5 +1,14 @@
 menu "UVC Webcam Configuration"
 
+    config UVC_ENABLE
+        bool "Enable USB UVC device"
+        default n
+        help
+            Initialize the TinyUSB UVC webcam device. When disabled, the USB
+            UVC interface is not started, but RTSP streaming still works: the
+            RTSP server drives the camera and H.264 encoder in self-capture
+            mode using the same video pipeline.
+
     menu "ISP Color Profile"
         choice ISP_DEFAULT_PROFILE_CHOICE
             prompt "Default ISP color temperature profile"
@@ -73,6 +82,14 @@ menu "UVC Webcam Configuration"
     endmenu
 
     menu "Ethernet / RTSP"
+        config ETH_ENABLE
+            bool "Enable Ethernet interface"
+            default n
+            help
+                Initialize the onboard EMAC + IP101GR Ethernet interface.
+                When disabled, Ethernet is not started, but RTSP can still
+                run over WiFi if CONFIG_WIFI_SSID is configured.
+
         choice ETH_IP_MODE
             prompt "Ethernet IP address mode"
             default ETH_IP_STATIC
@@ -154,8 +171,8 @@ menu "WiFi (ESP32-C5 via ESP-Hosted)"
         string "WiFi SSID"
         default ""
         help
-            SSID of the access point to join. Leave empty to disable WiFi
-            (Ethernet still works).
+            SSID of the access point to join. Leave empty to disable WiFi.
+            RTSP starts when at least one of Ethernet or WiFi is enabled.
 
     config WIFI_PASSWORD
         string "WiFi password"

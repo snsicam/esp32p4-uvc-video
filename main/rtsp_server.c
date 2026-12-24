@@ -17,7 +17,6 @@
 #include "rtsp_server.h"
 #include "rtp_sender.h"
 #include "uvc_streaming.h"
-#include "uvc_frame_config.h"
 #include "esp_log.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"

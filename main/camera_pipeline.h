@@ -16,6 +16,11 @@ extern "C" {
 #define CAM_BUFFER_COUNT    2
 #define ISP_NUM_PROFILES    6
 
+/* Native sensor capture resolution.
+ * Keep in sync with components/usb_device_uvc/tusb/uvc_frame_config.h. */
+#define CAMERA_CAPTURE_WIDTH   1280
+#define CAMERA_CAPTURE_HEIGHT  960
+
 typedef struct {
     int cap_fd;                             /* V4L2 capture device fd (/dev/video0) */
     uint8_t *cap_buffer[CAM_BUFFER_COUNT];  /* MMAP'd capture buffers */
