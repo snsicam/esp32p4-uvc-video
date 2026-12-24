@@ -7,6 +7,7 @@ idf_component_register(
         "uvc_controls.c"
         "perf_monitor.c"
         "eth_init.c"
+        "wifi_init.c"
         "rtsp_server.c"
         "rtp_sender.c"
     INCLUDE_DIRS
@@ -20,6 +21,8 @@ idf_component_register(
         espressif__tinyusb
         usb_device_uvc
         esp_eth
+        esp_wifi
+        nvs_flash
         esp_netif
         esp_event
         ip101

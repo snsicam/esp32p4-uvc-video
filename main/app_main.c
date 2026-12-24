@@ -20,6 +20,7 @@
 #include "uvc_streaming.h"
 #include "perf_monitor.h"
 #include "eth_init.h"
+#include "wifi_init.h"
 #include "rtsp_server.h"
 
 static const char *TAG = "app_main";
@@ -60,12 +61,28 @@ void app_main(void)
                              CONFIG_UVC_H264_MIN_QP,
                              CONFIG_UVC_H264_MAX_QP);
 
-    /* Phase 5: Initialize Ethernet (non-blocking, DHCP in background) */
+    /* Phase 5: Initialize network interfaces (Ethernet + WiFi over ESP32-C5) */
+    bool net_ok = false;
     ret = eth_init();
     if (ret != ESP_OK) {
-        ESP_LOGW(TAG, "Ethernet init failed: %s (RTSP unavailable)", esp_err_to_name(ret));
+        ESP_LOGW(TAG, "Ethernet init failed: %s", esp_err_to_name(ret));
     } else {
-        /* Phase 6: Start RTSP server (listens on port 554, self-capture enabled) */
+        net_ok = true;
+    }
+
+    if (CONFIG_WIFI_SSID[0] == '\0') {
+        ESP_LOGI(TAG, "WiFi disabled (CONFIG_WIFI_SSID is empty)");
+    } else {
+        ret = wifi_init();
+        if (ret != ESP_OK) {
+            ESP_LOGW(TAG, "WiFi init failed: %s", esp_err_to_name(ret));
+        } else {
+            net_ok = true;
+        }
+    }
+
+    /* Phase 6: Start RTSP server (binds INADDR_ANY:554, reachable via ETH or WiFi) */
+    if (net_ok) {
         ret = rtsp_server_start(&stream_ctx);
         if (ret != ESP_OK) {
             ESP_LOGW(TAG, "RTSP server start failed: %s", esp_err_to_name(ret));

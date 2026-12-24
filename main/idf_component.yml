@@ -11,3 +11,5 @@ dependencies:
     override_path: "../components/usb_device_uvc"
   espressif/ip101:
     version: "^1.0.0"
+  espressif/esp_wifi_remote: "1.6.3"
+  espressif/esp_hosted: "2.12.12"

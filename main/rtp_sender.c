@@ -197,7 +197,7 @@ static esp_err_t send_fua_nal(rtp_session_t *s, const uint8_t *nal,
     return ESP_OK;
 }
 
-esp_err_t rtp_session_init(rtp_session_t *session)
+esp_err_t rtp_session_init(rtp_session_t *session, uint32_t local_ip)
 {
     memset(session, 0, sizeof(*session));
     session->ssrc = esp_random();
@@ -210,10 +210,12 @@ esp_err_t rtp_session_init(rtp_session_t *session)
         return ESP_FAIL;
     }
 
-    /* Bind to an ephemeral port so SETUP can advertise a valid server_port */
+    /* Bind to the interface local IP (0 = INADDR_ANY) on an ephemeral port
+     * so SETUP can advertise a valid server_port and RTP egress uses the
+     * same interface as the RTSP TCP connection (ETH or WiFi). */
     struct sockaddr_in local = {
         .sin_family = AF_INET,
-        .sin_addr.s_addr = htonl(INADDR_ANY),
+        .sin_addr.s_addr = local_ip,
         .sin_port = 0,
     };
     if (bind(session->sock_fd, (struct sockaddr *)&local, sizeof(local)) < 0) {

@@ -147,3 +147,20 @@ menu "UVC Webcam Configuration"
     endmenu
 
 endmenu
+
+menu "WiFi (ESP32-C5 via ESP-Hosted)"
+
+    config WIFI_SSID
+        string "WiFi SSID"
+        default ""
+        help
+            SSID of the access point to join. Leave empty to disable WiFi
+            (Ethernet still works).
+
+    config WIFI_PASSWORD
+        string "WiFi password"
+        default ""
+        help
+            Password of the access point. Leave empty for an open network.
+
+endmenu

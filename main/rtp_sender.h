@@ -27,10 +27,14 @@ typedef struct {
 /**
  * @brief Initialize an RTP session
  *
- * Creates a UDP socket and generates a random SSRC.
+ * Creates a UDP socket bound to @p local_ip (0 = INADDR_ANY) on an ephemeral
+ * port and generates a random SSRC.
  * Does NOT start sending — call rtp_session_set_dest() then rtp_session_start().
+ *
+ * @param session   Session to initialize
+ * @param local_ip  Local interface IPv4 address in network byte order, or 0
  */
-esp_err_t rtp_session_init(rtp_session_t *session);
+esp_err_t rtp_session_init(rtp_session_t *session, uint32_t local_ip);
 
 /**
  * @brief Set the RTP destination (client IP + port from RTSP SETUP)

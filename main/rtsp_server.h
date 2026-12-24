@@ -25,7 +25,8 @@ extern "C" {
  * it drives the camera and H.264 encoder directly. When UVC starts
  * streaming, RTSP yields the hardware and relies on feed_h264().
  *
- * Supports one active client at a time.
+ * Supports up to 4 concurrent clients, all receiving the same H.264
+ * stream over per-client RTP/UDP sessions.
  *
  * @param uvc_ctx  Pointer to uvc_stream_ctx_t (camera + encoder contexts)
  * @return ESP_OK on success
